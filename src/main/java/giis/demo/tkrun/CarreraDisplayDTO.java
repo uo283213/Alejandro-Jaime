@@ -12,6 +12,8 @@ public class CarreraDisplayDTO {
 	private String id;
 	private String descr;
 	private String abierta;
+	
+
 	public CarreraDisplayDTO() {}
 
 	public CarreraDisplayDTO(String rowId, String rowDescripcion, String rowEstado) {
@@ -20,9 +22,10 @@ public class CarreraDisplayDTO {
 		this.abierta = rowEstado;
 	}
 
+
 	public String getId() { return this.id; }
 	public String getDescr() { return this.descr; }
-	public String getEstado() { return this.abierta; }
+	public String getAbierta() { return this.abierta; }
 	public void setId(String value) { this.id = value; }
 	public void setDescr(String value) { this.descr = value; }
 	public void setAbierta(String value) { this.abierta = value; }

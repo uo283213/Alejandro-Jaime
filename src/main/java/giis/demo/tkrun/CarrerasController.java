@@ -2,8 +2,11 @@ package giis.demo.tkrun;
 
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import javax.swing.ComboBoxModel;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
 
@@ -12,7 +15,7 @@ import giis.demo.util.SwingUtil;
 import giis.demo.util.Util;
 
 /**
- * Controlador para la funcionalidad de visualizacion de carreras para la inscripcion.
+ * Controlador para la funcionalidad de visualizacion de carreras, gestion de atletas e inscripciones.
  * Es el punto de entrada de esta pantalla que se invocará:
  * -instanciando el controlador con la vista y el modelo
  * -ejecutando initController que instalara los manejadores de eventos
@@ -35,21 +38,24 @@ public class CarrerasController {
 	 * emergentes cuando ocurra algun problema o excepcion controlada.
 	 */
 	public void initController() {
-		// ActionListener define solo un metodo actionPerformed(), es un interfaz funcional que se puede invocar de la siguiente forma:
-		// view.getBtnTablaCarreras().addActionListener(e -> getListaCarreras());
-		// ademas invoco el metodo que responde al listener en el exceptionWrapper para que se encargue de las excepciones
-		view.getBtnTablaCarreras().addActionListener(e -> SwingUtil.exceptionWrapper(() -> getListaCarreras()));
-	
-		// En el caso del mouse listener (para detectar seleccion de una fila) no es un interfaz funcional puesto que tiene varios metodos
-		// ver discusion: https://stackoverflow.com/questions/21833537/java-8-lambda-expressions-what-about-multiple-methods-in-nested-class
+		// Eventos de gestion de carreras
 		view.getTablaCarreras().addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseReleased(MouseEvent e) {
-				// no usa mouseClicked porque al establecer seleccion simple en la tabla de carreras
-				// el usuario podria arrastrar el raton por varias filas e interesa solo la ultima
 				SwingUtil.exceptionWrapper(() -> updateDetail());
 			}
 		});
+
+		// Eventos de gestion de atletas
+		view.getBtnRegistrarNuevoAtleta().addActionListener(e -> SwingUtil.exceptionWrapper(() -> registrarNuevoAtleta()));
+
+		// Eventos de inscripcion
+		view.getBtnInscribirAtletaACarrera().addActionListener(e -> SwingUtil.exceptionWrapper(() -> inscribirAtletaACarrera()));
+		
+
+		
+		// Inicializar el combobox de atletas
+		fillAtletaComboBox();
 	}
 	
 	public void initView() {
@@ -68,17 +74,14 @@ public class CarrerasController {
 	 */
 	public void getListaCarreras() {
 		List<CarreraDisplayDTO> carreras = model.getListaCarreras(Util.isoStringToDate(view.getFechaHoy()));
-		TableModel tmodel = SwingUtil.getTableModelFromPojos(carreras, new String[] { "id", "descr", "estado" });
+		TableModel tmodel = SwingUtil.getTableModelFromPojos(carreras, new String[] { "id", "descr", "abierta" }); // Cambiado "estado" por "abierta"
 		view.getTablaCarreras().setModel(tmodel);
 		SwingUtil.autoAdjustColumns(view.getTablaCarreras());
 
 		// Como se guarda la clave del ultimo elemento seleccionado, restaura la seleccion de los detalles
 		this.restoreDetail();
 
-		// A modo de demo, se muestra tambien la misma informacion en forma de lista en un combobox
-		List<Object[]> carrerasList = model.getListaCarrerasArray(Util.isoStringToDate(view.getFechaHoy()));
-		ComboBoxModel<Object> lmodel = SwingUtil.getComboModelFromList(carrerasList);
-		view.getListaCarreras().setModel(lmodel);
+
 	}
 	
 	/**
@@ -92,6 +95,7 @@ public class CarrerasController {
 		if ("".equals(this.lastSelectedKey)) {
 			view.setDescuentoNoAplicable();
 			view.getDetalleCarrera().setModel(new DefaultTableModel());
+			view.getTabAtletasInscritos().setModel(new DefaultTableModel()); // Limpiar tabla de atletas inscritos
 		} else {
 			this.updateDetail();
 		}
@@ -121,6 +125,144 @@ public class CarrerasController {
 		TableModel tmodel=SwingUtil.getRecordModelFromPojo(carrera, new String[] {"id", "inicio", "fin", "fecha", "descr"});
 		view.getDetalleCarrera().setModel(tmodel);
 		SwingUtil.autoAdjustColumns(view.getDetalleCarrera());
+		
+		// Tambien actualiza la lista de atletas inscritos para la carrera seleccionada
+		viewRegisteredAthletes();
+	}
+	
+	/**
+	 * Registra un nuevo atleta en el sistema.
+	 */
+	public void registrarNuevoAtleta() {
+	    // Recoger datos de la vista
+	    String dni = view.getTxtAtletaDni().getText();
+	    String nombre = view.getTxtAtletaNombre().getText();
+	    String apellido1 = view.getTxtAtletaApellido1().getText();
+	    String apellido2 = view.getTxtAtletaApellido2().getText();
+	    String email = view.getTxtAtletaEmail().getText();
+	    String telefono = view.getTxtAtletaTelefono().getText();
+	    String fechaNacimientoStr = view.getTxtAtletaFechaNacimiento().getText();
+	    String sexo = (String) view.getCmbAtletaSexo().getSelectedItem();
+
+	    // Validaciones basicas (podrian ser mas exhaustivas)
+	    if (dni.isEmpty() || nombre.isEmpty() || apellido1.isEmpty() || email.isEmpty() || fechaNacimientoStr.isEmpty() || sexo.isEmpty()) {
+	        SwingUtil.showError("Todos los campos obligatorios del atleta (DNI, Nombre, Primer Apellido, Email, Fecha Nacimiento, Sexo) deben estar cubiertos.");
+	        return;
+	    }
+	    if (!Util.isValidEmail(email)) {
+	    	SwingUtil.showError("El formato del email no es válido.");
+	    	return;
+	    }
+	    try {
+	        LocalDate.parse(fechaNacimientoStr);
+	    } catch (DateTimeParseException e) {
+	        SwingUtil.showError("El formato de la fecha de nacimiento debe ser YYYY-MM-DD.");
+	        return;
+	    }
+	    
+	    // Crear entidad Atleta
+	    AtletaEntity atleta = new AtletaEntity();
+	    atleta.setDni(dni);
+	    atleta.setNombre(nombre);
+	    atleta.setApellido1(apellido1);
+	    atleta.setApellido2(apellido2);
+	    atleta.setEmail(email);
+	    atleta.setTelefono(telefono);
+	    atleta.setFechaNacimiento(fechaNacimientoStr);
+	    atleta.setSexo(sexo);
+
+	    try {
+	        model.insertAtleta(atleta);
+	        SwingUtil.showMessage("Atleta registrado correctamente.","Exito",0);
+	        clearAtletaInputFields();
+	        fillAtletaComboBox(); // Actualizar combo de atletas
+	    } catch (ApplicationException e) {
+	        SwingUtil.showError(e.getMessage());
+	    }
 	}
 
+	/**
+	 * Limpia los campos de entrada de datos del atleta.
+	 */
+	private void clearAtletaInputFields() {
+	    view.getTxtAtletaDni().setText("");
+	    view.getTxtAtletaNombre().setText("");
+	    view.getTxtAtletaApellido1().setText("");
+	    view.getTxtAtletaApellido2().setText("");
+	    view.getTxtAtletaEmail().setText("");
+	    view.getTxtAtletaTelefono().setText("");
+	    view.getTxtAtletaFechaNacimiento().setText("");
+	    view.getCmbAtletaSexo().setSelectedIndex(0);
+	}
+	
+	/**
+	 * Rellena el JComboBox de seleccion de atletas con los atletas existentes.
+	 */
+	private void fillAtletaComboBox() {
+	    List<AtletaEntity> atletas = model.getAtletas();
+	    DefaultComboBoxModel<AtletaDisplayDTO> comboModel = new DefaultComboBoxModel<>();
+	    for (AtletaEntity atleta : atletas) {
+	        comboModel.addElement(new AtletaDisplayDTO(atleta.getId(), atleta.getDni(), atleta.getNombre(), atleta.getApellido1(), atleta.getApellido2()));
+	    }
+	    view.getCmbSeleccionarAtleta().setModel(comboModel);
+	}
+
+	/**
+	 * Inscribe al atleta seleccionado en la carrera seleccionada.
+	 */
+	public void inscribirAtletaACarrera() {
+	    // Obtener carrera seleccionada
+	    String selectedCarreraId = SwingUtil.getSelectedKey(view.getTablaCarreras());
+	    if (selectedCarreraId.isEmpty()) {
+	        SwingUtil.showError("Debe seleccionar una carrera para inscribir al atleta.");
+	        return;
+	    }
+	    int idCarrera = Integer.parseInt(selectedCarreraId);
+
+	    // Obtener atleta seleccionado
+	    AtletaDisplayDTO selectedAtleta = (AtletaDisplayDTO) view.getCmbSeleccionarAtleta().getSelectedItem();
+	    if (selectedAtleta == null) {
+	        SwingUtil.showError("Debe seleccionar un atleta para inscribir.");
+	        return;
+	    }
+	    int idAtleta = selectedAtleta.getId();
+
+	    // Crear entidad Inscripcion
+	    InscripcionEntity inscripcion = new InscripcionEntity();
+	    inscripcion.setIdCarrera(idCarrera);
+	    inscripcion.setIdAtleta(idAtleta);
+	    inscripcion.setFechaInscripcion(view.getFechaHoy()); // Usar la fecha de hoy de la vista
+	    inscripcion.setEstado("Inscrito"); // Estado inicial
+	    
+	    // Calcular cuota (ejemplo simplificado: podria ser mas complejo)
+	    int descuentoRecargo = model.getDescuentoRecargo(idCarrera, Util.isoStringToDate(view.getFechaHoy()));
+	    double cuotaBase = 100.0; // Ejemplo de cuota base
+	    double cuotaFinal = cuotaBase * (100 + descuentoRecargo) / 100.0;
+	    inscripcion.setCuota(cuotaFinal);
+
+	    try {
+	        model.inscribirAtleta(inscripcion);
+	        SwingUtil.showMessage("Atleta inscrito correctamente en la carrera.","Exito", 0);
+	        viewRegisteredAthletes(); // Actualizar la tabla de inscritos
+	    } catch (ApplicationException e) {
+	        SwingUtil.showError(e.getMessage());
+	    }
+	}
+	
+	/**
+	 * Muestra los atletas inscritos para la carrera seleccionada.
+	 */
+	public void viewRegisteredAthletes() {
+	    String selectedCarreraId = SwingUtil.getSelectedKey(view.getTablaCarreras());
+	    if (selectedCarreraId.isEmpty()) {
+	        view.getTabAtletasInscritos().setModel(new DefaultTableModel()); // Limpiar tabla
+	        return;
+	    }
+	    int idCarrera = Integer.parseInt(selectedCarreraId);
+	    List<AtletaEntity> atletasInscritos = model.getRegisteredAthletesByCarrera(idCarrera);
+	    TableModel tmodel = SwingUtil.getTableModelFromPojos(atletasInscritos, 
+	    		new String[] {"id", "dni", "nombre", "apellido1", "apellido2", "email", "telefono", "fechaNacimiento", "sexo"});
+	    view.getTabAtletasInscritos().setModel(tmodel);
+	    SwingUtil.autoAdjustColumns(view.getTabAtletasInscritos());
+	}
 }

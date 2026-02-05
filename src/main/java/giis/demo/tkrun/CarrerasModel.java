@@ -20,9 +20,116 @@ public class CarrerasModel {
 	private static final String MSG_FECHA_INSCRIPCION_NO_NULA = "La fecha de inscripcion no puede ser nula";
 
 	private Database db=new Database();
+
+	//Sentencias SQL para la creacion de tablas
+	public static final String SQL_CREATE_TABLE_CARRERAS = "CREATE TABLE IF NOT EXISTS carreras (id INTEGER PRIMARY KEY AUTOINCREMENT, descr TEXT, fecha TEXT, inicio TEXT, fin TEXT)";
+	public static final String SQL_CREATE_TABLE_ATLETAS = "CREATE TABLE IF NOT EXISTS atletas (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT UNIQUE, nombre TEXT, apellido1 TEXT, apellido2 TEXT, email TEXT, telefono TEXT, fecha_nacimiento TEXT, sexo TEXT)";
+	public static final String SQL_CREATE_TABLE_INSCRIPCIONES = "CREATE TABLE IF NOT EXISTS inscripciones (id INTEGER PRIMARY KEY AUTOINCREMENT, id_carrera INTEGER, id_atleta INTEGER, fecha_inscripcion TEXT, estado TEXT, cuota REAL, dorsal INTEGER, FOREIGN KEY(id_carrera) REFERENCES carreras(id), FOREIGN KEY(id_atleta) REFERENCES atletas(id), UNIQUE(id_carrera, dorsal))";
 	
 	// SQL para obtener la lista de carreras activas para una fecha dada,
 	// se incluye aqui porque se usara en diferentes versiones de los metodos bajo prueba
+
+	public CarrerasModel() {
+		createTables();
+	}
+
+	private void createTables() {
+		db.executeUpdate(SQL_CREATE_TABLE_CARRERAS);
+		db.executeUpdate(SQL_CREATE_TABLE_ATLETAS);
+		db.executeUpdate(SQL_CREATE_TABLE_INSCRIPCIONES);
+	}
+
+	/**
+	 * Inserta un nuevo atleta en la base de datos.
+	 */
+	public void insertAtleta(AtletaEntity atleta) {
+		validateNotNull(atleta.getDni(), "El DNI del atleta no puede ser nulo");
+		validateCondition(getAtletaByDni(atleta.getDni()) == null, "Ya existe un atleta con el DNI " + atleta.getDni());
+		String sql = "INSERT INTO atletas (dni, nombre, apellido1, apellido2, email, telefono, fecha_nacimiento, sexo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+		db.executeUpdate(sql, atleta.getDni(), atleta.getNombre(), atleta.getApellido1(), atleta.getApellido2(), atleta.getEmail(), atleta.getTelefono(), atleta.getFechaNacimiento(), atleta.getSexo());
+	}
+
+	/**
+	 * Obtiene todos los atletas registrados.
+	 */
+	public List<AtletaEntity> getAtletas() {
+		String sql = "SELECT id, dni, nombre, apellido1, apellido2, email, telefono, fecha_nacimiento, sexo FROM atletas";
+		return db.executeQueryPojo(AtletaEntity.class, sql);
+	}
+
+	/**
+	 * Obtiene un atleta por su ID.
+	 */
+	public AtletaEntity getAtletaById(int id) {
+		String sql = "SELECT id, dni, nombre, apellido1, apellido2, email, telefono, fecha_nacimiento, sexo FROM atletas WHERE id = ?";
+		List<AtletaEntity> atletas = db.executeQueryPojo(AtletaEntity.class, sql, id);
+		return atletas.isEmpty() ? null : atletas.get(0);
+	}
+
+	/**
+	 * Obtiene un atleta por su DNI.
+	 */
+	public AtletaEntity getAtletaByDni(String dni) {
+		String sql = "SELECT id, dni, nombre, apellido1, apellido2, email, telefono, fecha_nacimiento, sexo FROM atletas WHERE dni = ?";
+		List<AtletaEntity> atletas = db.executeQueryPojo(AtletaEntity.class, sql, dni);
+		return atletas.isEmpty() ? null : atletas.get(0);
+	}
+
+	/**
+	 * Inscribe un atleta en una carrera.
+	 */
+	public void inscribirAtleta(InscripcionEntity inscripcion) {
+		validateNotNull(inscripcion.getIdCarrera(), "El ID de la carrera no puede ser nulo");
+		validateNotNull(inscripcion.getIdAtleta(), "El ID del atleta no puede ser nulo");
+		validateCondition(!isAtletaInscrito(inscripcion.getIdCarrera(), inscripcion.getIdAtleta()), "El atleta ya está inscrito en esta carrera.");
+
+		// Asignar dorsal
+		int dorsal = getLastDorsal(inscripcion.getIdCarrera()) + 1;
+		inscripcion.setDorsal(dorsal);
+
+		String sql = "INSERT INTO inscripciones (id_carrera, id_atleta, fecha_inscripcion, estado, cuota, dorsal) VALUES (?, ?, ?, ?, ?, ?)";
+		db.executeUpdate(sql, inscripcion.getIdCarrera(), inscripcion.getIdAtleta(), inscripcion.getFechaInscripcion(), inscripcion.getEstado(), inscripcion.getCuota(), inscripcion.getDorsal());
+	}
+
+	/**
+	 * Obtiene todas las inscripciones para una carrera dada.
+	 */
+	public List<InscripcionEntity> getInscripcionesByCarrera(int idCarrera) {
+		String sql = "SELECT id, id_carrera, id_atleta, fecha_inscripcion, estado, cuota, dorsal FROM inscripciones WHERE id_carrera = ?";
+		return db.executeQueryPojo(InscripcionEntity.class, sql, idCarrera);
+	}
+
+	/**
+	 * Verifica si un atleta ya está inscrito en una carrera.
+	 */
+	public boolean isAtletaInscrito(int idCarrera, int idAtleta) {
+		String sql = "SELECT COUNT(*) FROM inscripciones WHERE id_carrera = ? AND id_atleta = ?";
+		List<Object[]> result = db.executeQueryArray(sql, idCarrera, idAtleta);
+		return ((Integer) result.get(0)[0]) > 0;
+	}
+
+	/**
+	 * Obtiene el último número de dorsal asignado en una carrera.
+	 */
+	public int getLastDorsal(int idCarrera) {
+		String sql = "SELECT MAX(dorsal) FROM inscripciones WHERE id_carrera = ?";
+		List<Object[]> result = db.executeQueryArray(sql, idCarrera);
+		if (result.isEmpty() || result.get(0)[0] == null) {
+			return 0;
+		}
+		return ((Integer) result.get(0)[0]).intValue();
+	}
+
+	/**
+	 * Obtiene la lista de atletas registrados para una carrera.
+	 */
+	public List<AtletaEntity> getRegisteredAthletesByCarrera(int idCarrera) {
+		String sql = "SELECT a.id, a.dni, a.nombre, a.apellido1, a.apellido2, a.email, a.telefono, a.fecha_nacimiento, a.sexo " +
+					 "FROM atletas a JOIN inscripciones i ON a.id = i.id_atleta " +
+					 "WHERE i.id_carrera = ?";
+		return db.executeQueryPojo(AtletaEntity.class, sql, idCarrera);
+	}
+
 	public static final String SQL_LISTA_CARRERAS = 
 			"SELECT id,descr," 
 			+ " case when ?<inicio then ''" // antes de inscripcion

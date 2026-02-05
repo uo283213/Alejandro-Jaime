@@ -166,4 +166,14 @@ public class Util {
 		return formatter.format(javaDate);
 	}
 	
+	/**
+	 * Valida si un string tiene formato de email valido.
+	 * @param email El string a validar.
+	 * @return true si el string es un email valido, false en caso contrario.
+	 */
+	public static boolean isValidEmail(String email) {
+		String emailRegex = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6}$";
+		return email.matches(emailRegex);
+	}
+
 }

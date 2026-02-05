@@ -123,16 +123,16 @@ public class TestInscripcion {
 				() -> assertEquals(4, carreras.size(), "el numero de carreras mostradas es incorrecto"),
 				() -> assertEquals(carreras.get(0).getId(), "101"),
 				() -> assertEquals(carreras.get(0).getDescr(), "en fase 3"),
-				() -> assertEquals(carreras.get(0).getEstado(), "(Abierta)"),
+				() -> assertEquals(carreras.get(0).getAbierta(), "(Abierta)"),
 				() -> assertEquals(carreras.get(1).getId(), "102"),
 				() -> assertEquals(carreras.get(1).getDescr(), "en fase 2"),
-				() -> assertEquals(carreras.get(1).getEstado(), "(Abierta)"),
+				() -> assertEquals(carreras.get(1).getAbierta(), "(Abierta)"),
 				() -> assertEquals(carreras.get(2).getId(), "103"),
 				() -> assertEquals(carreras.get(2).getDescr(), "en fase 1"),
-				() -> assertEquals(carreras.get(2).getEstado(), "(Abierta)"),
+				() -> assertEquals(carreras.get(2).getAbierta(), "(Abierta)"),
 				() -> assertEquals(carreras.get(3).getId(), "104"),
 				() -> assertEquals(carreras.get(3).getDescr(), "antes inscripcion"),
-				() -> assertEquals(carreras.get(3).getEstado(), "")
+				() -> assertEquals(carreras.get(3).getAbierta(), "")
 				);
 	}
 
